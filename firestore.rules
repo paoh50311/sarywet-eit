@@ -1,0 +1,460 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 500));
+    }
+
+    function userAnchorExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function householdParentOwned(userId, householdId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/households/$(householdId))
+        && get(/databases/$(database)/documents/users/$(userId)/households/$(householdId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'language', 'theme', 'privacyMasked', 'pinHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'language', 'theme', 'privacyMasked', 'pinHash', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && hasValidStr(data.language, 2, 5) && data.language in ['my', 'en', 'blk', 'shn']
+        && hasValidStr(data.theme, 4, 5) && data.theme in ['light', 'dark']
+        && data.privacyMasked is bool
+        && hasValidStr(data.pinHash, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && hasValidStr(data.email, 0, 254)
+        && hasValidStr(data.displayName, 0, 120)
+        && hasValidStr(data.photoUrl, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNrcCard(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'label', 'fullName', 'fullNameEn', 'nrcNumber', 'nrcNumberEn',
+          'cardType', 'fatherName', 'dateOfBirth', 'race', 'religion', 'bloodType',
+          'height', 'occupation', 'distinguishingMarks', 'address', 'issueDate',
+          'serialNo', 'portraitPath', 'frontImageBlobId', 'backImageBlobId',
+          'isPrimary', 'isSample', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'label', 'fullName', 'fullNameEn', 'nrcNumber', 'nrcNumberEn',
+          'cardType', 'fatherName', 'dateOfBirth', 'race', 'religion', 'bloodType',
+          'height', 'occupation', 'distinguishingMarks', 'address', 'issueDate',
+          'serialNo', 'portraitPath', 'frontImageBlobId', 'backImageBlobId',
+          'isPrimary', 'isSample', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && hasValidStr(data.label, 0, 80)
+        && hasValidStr(data.fullName, 1, 160)
+        && hasValidStr(data.fullNameEn, 0, 160)
+        && hasValidStr(data.nrcNumber, 1, 80)
+        && hasValidStr(data.nrcNumberEn, 0, 80)
+        && hasValidStr(data.cardType, 1, 20) && data.cardType in ['citizen', 'associate', 'naturalized']
+        && hasValidStr(data.fatherName, 0, 160)
+        && hasValidStr(data.dateOfBirth, 0, 40)
+        && hasValidStr(data.race, 0, 80)
+        && hasValidStr(data.religion, 0, 80)
+        && hasValidStr(data.bloodType, 0, 20)
+        && hasValidStr(data.height, 0, 40)
+        && hasValidStr(data.occupation, 0, 120)
+        && hasValidStr(data.distinguishingMarks, 0, 200)
+        && hasValidStr(data.address, 0, 400)
+        && hasValidStr(data.issueDate, 0, 40)
+        && hasValidStr(data.serialNo, 0, 60)
+        && hasValidStr(data.portraitPath, 0, 300)
+        && hasValidStr(data.frontImageBlobId, 0, 128)
+        && hasValidStr(data.backImageBlobId, 0, 128)
+        && data.isPrimary is bool
+        && data.isSample is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHousehold(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'serialNumber', 'householdCode', 'issuingOffice',
+          'region', 'township', 'wardOrVillage', 'streetAddress', 'houseNumber',
+          'issueDate', 'frontPageBlobId', 'backPageBlobId', 'frontPageName',
+          'backPageName', 'frontPageMime', 'backPageMime', 'isSample',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'serialNumber', 'householdCode', 'issuingOffice',
+          'region', 'township', 'wardOrVillage', 'streetAddress', 'houseNumber',
+          'issueDate', 'frontPageBlobId', 'backPageBlobId', 'frontPageName',
+          'backPageName', 'frontPageMime', 'backPageMime', 'isSample',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && hasValidStr(data.title, 1, 160)
+        && hasValidStr(data.serialNumber, 0, 120)
+        && hasValidStr(data.householdCode, 0, 80)
+        && hasValidStr(data.issuingOffice, 0, 240)
+        && hasValidStr(data.region, 0, 100)
+        && hasValidStr(data.township, 0, 100)
+        && hasValidStr(data.wardOrVillage, 0, 120)
+        && hasValidStr(data.streetAddress, 0, 160)
+        && hasValidStr(data.houseNumber, 0, 80)
+        && hasValidStr(data.issueDate, 0, 40)
+        && hasValidStr(data.frontPageBlobId, 0, 128)
+        && hasValidStr(data.backPageBlobId, 0, 128)
+        && hasValidStr(data.frontPageName, 0, 180)
+        && hasValidStr(data.backPageName, 0, 180)
+        && hasValidStr(data.frontPageMime, 0, 120)
+        && hasValidStr(data.backPageMime, 0, 120)
+        && data.isSample is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdMember(data, userId, householdId) {
+      return data.keys().hasAll([
+          'ownerId', 'householdId', 'fullName', 'relationship', 'gender',
+          'dateOfBirth', 'fatherName', 'motherName', 'raceReligion',
+          'nrcNumber', 'occupation', 'notes', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'householdId', 'fullName', 'relationship', 'gender',
+          'dateOfBirth', 'fatherName', 'motherName', 'raceReligion',
+          'nrcNumber', 'occupation', 'notes', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.householdId)
+        && data.householdId == householdId
+        && hasValidStr(data.fullName, 1, 160)
+        && hasValidStr(data.relationship, 0, 80)
+        && hasValidStr(data.gender, 1, 16) && data.gender in ['ကျား', 'မ']
+        && hasValidStr(data.dateOfBirth, 0, 40)
+        && hasValidStr(data.fatherName, 0, 160)
+        && hasValidStr(data.motherName, 0, 160)
+        && hasValidStr(data.raceReligion, 0, 100)
+        && hasValidStr(data.nrcNumber, 0, 80)
+        && hasValidStr(data.occupation, 0, 120)
+        && hasValidStr(data.notes, 0, 200)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'content', 'category', 'pinned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'content', 'category', 'pinned', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && hasValidStr(data.title, 1, 160)
+        && hasValidStr(data.content, 0, 5000)
+        && hasValidStr(data.category, 1, 20) && data.category in ['personal', 'travel', 'emergency', 'document', 'other']
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentSummary(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'blobId', 'fileName', 'mimeType', 'sizeBytes', 'title',
+          'category', 'notes', 'summary', 'keyPoints', 'warnings',
+          'suggestedQuestions', 'fieldLines', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'blobId', 'fileName', 'mimeType', 'sizeBytes', 'title',
+          'category', 'notes', 'summary', 'keyPoints', 'warnings',
+          'suggestedQuestions', 'fieldLines', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && hasValidStr(data.blobId, 1, 128)
+        && hasValidStr(data.fileName, 1, 200)
+        && hasValidStr(data.mimeType, 1, 140)
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 45000000
+        && hasValidStr(data.title, 1, 180)
+        && hasValidStr(data.category, 1, 20) && data.category in ['nrc', 'household', 'passport', 'license', 'certificate', 'other']
+        && hasValidStr(data.notes, 0, 1000)
+        && hasValidStr(data.summary, 0, 3000)
+        && isBoundedStringList(data.keyPoints, 15)
+        && isBoundedStringList(data.warnings, 10)
+        && isBoundedStringList(data.suggestedQuestions, 6)
+        && isBoundedStringList(data.fieldLines, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'theme', 'privacyMasked', 'updatedAt'])
+          ||
+          // Action: Update PIN lock hash
+          incoming().diff(existing()).affectedKeys().hasOnly(['pinHash', 'updatedAt'])
+          ||
+          // Action: Combined preferences update
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'theme', 'privacyMasked', 'pinHash', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'profile'
+          && isValidPrivateProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userAnchorExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'profile'
+          && isValidPrivateProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoUrl', 'updatedAt'])
+          && userAnchorExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'profile';
+      }
+
+      // Myanmar NRC Cards
+      match /nrcCards/{cardId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(cardId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isValidNrcCard(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userAnchorExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isValidNrcCard(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Pin/unpin primary card
+            incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'updatedAt'])
+            ||
+            // Action: Edit card details & local scan references
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'label', 'fullName', 'fullNameEn', 'nrcNumber', 'nrcNumberEn',
+              'cardType', 'fatherName', 'dateOfBirth', 'race', 'religion', 'bloodType',
+              'height', 'occupation', 'distinguishingMarks', 'address', 'issueDate',
+              'serialNo', 'portraitPath', 'frontImageBlobId', 'backImageBlobId',
+              'isPrimary', 'isSample', 'updatedAt'
+            ])
+          )
+          && userAnchorExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(cardId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Household Registration Lists (Form 66/6)
+      match /households/{householdId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(householdId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(householdId)
+          && isValidHousehold(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userAnchorExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(householdId)
+          && isValidHousehold(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Attach scanned page reference
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'frontPageBlobId', 'backPageBlobId', 'frontPageName', 'backPageName',
+              'frontPageMime', 'backPageMime', 'isSample', 'updatedAt'
+            ])
+            ||
+            // Action: Edit Form 66/6 header info
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'serialNumber', 'householdCode', 'issuingOffice',
+              'region', 'township', 'wardOrVillage', 'streetAddress', 'houseNumber',
+              'issueDate', 'frontPageBlobId', 'backPageBlobId', 'frontPageName',
+              'backPageName', 'frontPageMime', 'backPageMime', 'isSample', 'updatedAt'
+            ])
+          )
+          && userAnchorExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(householdId) && existing().ownerId == request.auth.uid;
+
+        // Family Members subcollection (Master Gate checks parent household)
+        match /members/{memberId} {
+          allow get: if isOwner(userId) && isValidId(userId) && isValidId(householdId) && isValidId(memberId) && existing().ownerId == request.auth.uid;
+          allow list: if isOwner(userId) && isValidId(userId) && isValidId(householdId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(householdId)
+            && isValidId(memberId)
+            && isValidHouseholdMember(incoming(), userId, householdId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && householdParentOwned(userId, householdId);
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(householdId)
+            && isValidId(memberId)
+            && isValidHouseholdMember(incoming(), userId, householdId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().householdId == existing().householdId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'relationship', 'gender', 'dateOfBirth', 'fatherName',
+              'motherName', 'raceReligion', 'nrcNumber', 'occupation', 'notes',
+              'sortOrder', 'updatedAt'
+            ])
+            && householdParentOwned(userId, householdId);
+          allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(householdId) && isValidId(memberId) && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      // Private Notes (မှတ်စု)
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidPrivateNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userAnchorExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidPrivateNote(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Toggle pin
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+            ||
+            // Action: Edit note content
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'pinned', 'updatedAt'])
+          )
+          && userAnchorExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(noteId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Synced Document Metadata & AI Summaries
+      match /documentMeta/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidDocumentSummary(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userAnchorExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidDocumentSummary(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().blobId == existing().blobId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Update category or notes
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'notes', 'title', 'updatedAt'])
+            ||
+            // Action: Store updated AI summary fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'notes', 'summary', 'keyPoints',
+              'warnings', 'suggestedQuestions', 'fieldLines', 'updatedAt'
+            ])
+          )
+          && userAnchorExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(docId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account anchor storing non-PII app preferences and optional hashed device lock PIN.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["my", "en", "blk", "shn"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "privacyMasked": {
+          "type": "boolean"
+        },
+        "pinHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "language", "theme", "privacyMasked", "pinHash", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated PII document storing authenticated user email, display name, and avatar URL.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "NrcCard": {
+      "title": "NrcCard",
+      "description": "Private Myanmar National Registration Card structured details belonging strictly to one user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": { "type": "string", "maxLength": 80 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fullNameEn": { "type": "string", "maxLength": 160 },
+        "nrcNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "nrcNumberEn": { "type": "string", "maxLength": 80 },
+        "cardType": {
+          "type": "string",
+          "enum": ["citizen", "associate", "naturalized"]
+        },
+        "fatherName": { "type": "string", "maxLength": 160 },
+        "dateOfBirth": { "type": "string", "maxLength": 40 },
+        "race": { "type": "string", "maxLength": 80 },
+        "religion": { "type": "string", "maxLength": 80 },
+        "bloodType": { "type": "string", "maxLength": 20 },
+        "height": { "type": "string", "maxLength": 40 },
+        "occupation": { "type": "string", "maxLength": 120 },
+        "distinguishingMarks": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "issueDate": { "type": "string", "maxLength": 40 },
+        "serialNo": { "type": "string", "maxLength": 60 },
+        "portraitPath": { "type": "string", "maxLength": 300 },
+        "frontImageBlobId": { "type": "string", "maxLength": 128 },
+        "backImageBlobId": { "type": "string", "maxLength": 128 },
+        "isPrimary": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "fullName",
+        "fullNameEn",
+        "nrcNumber",
+        "nrcNumberEn",
+        "cardType",
+        "fatherName",
+        "dateOfBirth",
+        "race",
+        "religion",
+        "bloodType",
+        "height",
+        "occupation",
+        "distinguishingMarks",
+        "address",
+        "issueDate",
+        "serialNo",
+        "portraitPath",
+        "frontImageBlobId",
+        "backImageBlobId",
+        "isPrimary",
+        "isSample",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdList": {
+      "title": "HouseholdList",
+      "description": "Myanmar Household Registration List (Form 66/6) header record. Family members live in the members subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "serialNumber": { "type": "string", "maxLength": 120 },
+        "householdCode": { "type": "string", "maxLength": 80 },
+        "issuingOffice": { "type": "string", "maxLength": 240 },
+        "region": { "type": "string", "maxLength": 100 },
+        "township": { "type": "string", "maxLength": 100 },
+        "wardOrVillage": { "type": "string", "maxLength": 120 },
+        "streetAddress": { "type": "string", "maxLength": 160 },
+        "houseNumber": { "type": "string", "maxLength": 80 },
+        "issueDate": { "type": "string", "maxLength": 40 },
+        "frontPageBlobId": { "type": "string", "maxLength": 128 },
+        "backPageBlobId": { "type": "string", "maxLength": 128 },
+        "frontPageName": { "type": "string", "maxLength": 180 },
+        "backPageName": { "type": "string", "maxLength": 180 },
+        "frontPageMime": { "type": "string", "maxLength": 120 },
+        "backPageMime": { "type": "string", "maxLength": 120 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "serialNumber",
+        "householdCode",
+        "issuingOffice",
+        "region",
+        "township",
+        "wardOrVillage",
+        "streetAddress",
+        "houseNumber",
+        "issueDate",
+        "frontPageBlobId",
+        "backPageBlobId",
+        "frontPageName",
+        "backPageName",
+        "frontPageMime",
+        "backPageMime",
+        "isSample",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Individual family member row under a HouseholdList document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "relationship": { "type": "string", "maxLength": 80 },
+        "gender": { "type": "string", "enum": ["ကျား", "မ"] },
+        "dateOfBirth": { "type": "string", "maxLength": 40 },
+        "fatherName": { "type": "string", "maxLength": 160 },
+        "motherName": { "type": "string", "maxLength": 160 },
+        "raceReligion": { "type": "string", "maxLength": 100 },
+        "nrcNumber": { "type": "string", "maxLength": 80 },
+        "occupation": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "householdId",
+        "fullName",
+        "relationship",
+        "gender",
+        "dateOfBirth",
+        "fatherName",
+        "motherName",
+        "raceReligion",
+        "nrcNumber",
+        "occupation",
+        "notes",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateNote": {
+      "title": "PrivateNote",
+      "description": "Private personal note (emergency contacts, travel reminders, serial numbers, office checklists).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 5000 },
+        "category": {
+          "type": "string",
+          "enum": ["personal", "travel", "emergency", "document", "other"]
+        },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "content", "category", "pinned", "createdAt", "updatedAt"]
+    },
+    "DocumentSummary": {
+      "title": "DocumentSummary",
+      "description": "Metadata and bounded AI analysis summaries for uploaded PDF, DOCX, XLSX, PPTX, or image files. Raw binary stays in local IndexedDB.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blobId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 140 },
+        "sizeBytes": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": {
+          "type": "string",
+          "enum": ["nrc", "household", "passport", "license", "certificate", "other"]
+        },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "summary": { "type": "string", "maxLength": 3000 },
+        "keyPoints": { "type": "array" },
+        "warnings": { "type": "array" },
+        "suggestedQuestions": { "type": "array" },
+        "fieldLines": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "blobId",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "title",
+        "category",
+        "notes",
+        "summary",
+        "keyPoints",
+        "warnings",
+        "suggestedQuestions",
+        "fieldLines",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user root preferences and lock anchor document."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Isolated PII profile (email, displayName, photoUrl) strictly owner-readable."
+    },
+    "/users/{userId}/nrcCards/{cardId}": {
+      "schema": { "$ref": "#/entities/NrcCard" },
+      "description": "User's private Myanmar NRC card records."
+    },
+    "/users/{userId}/households/{householdId}": {
+      "schema": { "$ref": "#/entities/HouseholdList" },
+      "description": "User's private Form 66/6 household registration headers."
+    },
+    "/users/{userId}/households/{householdId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Family member rows inside a household registration list."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PrivateNote" },
+      "description": "User's private personal notes."
+    },
+    "/users/{userId}/documentMeta/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentSummary" },
+      "description": "Synced file metadata and bounded AI analysis summaries."
+    }
+  }
+}

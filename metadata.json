@@ -1,0 +1,8 @@
+{
+  "name": "စာရွက်အိတ် — Digital ID & Household Vault",
+  "description": "မှတ်ပုံတင် (NRC)၊ အိမ်ထောင်စုလူဦးရေစာရင်း (ပုံစံ ၆၆/၆) နှင့် အရေးကြီးစာရွက်စာတမ်းဖိုင်များကို လုံခြုံစွာ သိမ်းဆည်း၊ အမြန်ပြသ၊ AI ဖြင့် အချက်အလက်ထုတ်ယူ ခွဲခြမ်းစိတ်ဖြာနိုင်သော ကိုယ်ပိုင်စာရွက်အိတ်။",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

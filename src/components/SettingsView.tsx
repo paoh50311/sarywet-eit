@@ -44,6 +44,7 @@ interface SettingsViewProps {
   userEmail: string;
   userName: string;
   userPhoto: string | null;
+  isCloudMode?: boolean;
   nrcs: NrcRecord[];
   households: HouseholdRecord[];
   notes: PrivateNote[];
@@ -68,6 +69,7 @@ export function SettingsView({
   userEmail,
   userName,
   userPhoto,
+  isCloudMode = true,
   nrcs,
   households,
   notes,
@@ -296,12 +298,19 @@ export function SettingsView({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>
-                {tr(language, {
-                  my: 'ပြန်ချိတ်ဆက်',
-                  en: 'Sync Cloud',
-                  blk: 'ချိတ်ဆက်ယင်း',
-                  shn: 'ၵပ်းသိုပ်ႇၶိုၼ်း',
-                })}
+                {isCloudMode
+                  ? tr(language, {
+                      my: 'ပြန်ချိတ်ဆက်',
+                      en: 'Sync Cloud',
+                      blk: 'ချိတ်ဆက်ယင်း',
+                      shn: 'ၵပ်းသိုပ်ႇၶိုၼ်း',
+                    })
+                  : tr(language, {
+                      my: 'Google ဝင်ရန်',
+                      en: 'Sign in Google',
+                      blk: 'နွို့ Google',
+                      shn: 'ၶဝ်ႈ Google',
+                    })}
               </span>
             </button>
 

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../types/vault';
 import { tr } from '../lib/i18n';
+import { getConfiguredApiBase } from '../lib/apiClient';
 import {
   isCapacitorNative,
   useOnlineStatus,
@@ -22,18 +23,41 @@ export const SHARED_APP_URL =
 export const APK_RELEASES_URL =
   'https://github.com/paoh50311/sarywet-eit/releases/latest';
 
-export function getShareAppUrl(): string {
-  if (typeof window === 'undefined') return SHARED_APP_URL;
-  const { protocol, hostname, origin } = window.location;
-  if (
-    !isCapacitorNative() &&
-    protocol === 'https:' &&
-    hostname !== 'localhost' &&
-    !hostname.startsWith('ais-dev-')
-  ) {
-    return origin;
+export function getLiveWebAppUrl(): { url: string; isFallbackUnpublished: boolean } {
+  if (typeof window !== 'undefined') {
+    const { protocol, hostname, origin } = window.location;
+    if (
+      !isCapacitorNative() &&
+      protocol === 'https:' &&
+      hostname !== 'localhost' &&
+      !hostname.startsWith('ais-dev-')
+    ) {
+      return { url: origin, isFallbackUnpublished: false };
+    }
   }
-  return SHARED_APP_URL;
+
+  const configured = getConfiguredApiBase();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (
+        parsed.protocol === 'https:' &&
+        parsed.hostname !== 'localhost' &&
+        !parsed.hostname.startsWith('ais-dev-')
+      ) {
+        return { url: configured, isFallbackUnpublished: false };
+      }
+    } catch {
+      // Fall through to default URL
+    }
+  }
+
+  return { url: SHARED_APP_URL, isFallbackUnpublished: true };
+}
+
+export function getShareAppUrl(): string {
+  const live = getLiveWebAppUrl();
+  return live.isFallbackUnpublished ? APK_RELEASES_URL : live.url;
 }
 
 export async function shareSmartIdApp(
@@ -89,12 +113,32 @@ export function DownloadHubModal({
 }: DownloadHubModalProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedApk, setCopiedApk] = useState(false);
 
   if (!open) return null;
 
-  const appUrl = getShareAppUrl();
+  const liveWeb = getLiveWebAppUrl();
+  const appUrl = liveWeb.url;
   const inIframe =
     typeof window !== 'undefined' && window.self !== window.top;
+
+  const handleCopyApkUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(APK_RELEASES_URL);
+      setCopiedApk(true);
+      window.setTimeout(() => setCopiedApk(false), 1800);
+      onToast?.(
+        tr(language, {
+          my: 'APK Releases လင့်ခ် ကူးယူပြီးပါပြီ။',
+          en: 'APK Releases link copied.',
+          blk: 'ကူးထွူလဲဉ်း APK Releases လင့်ခ်သွူ။',
+          shn: 'ၵူးဢဝ်လိင်ႉ APK Releases ယဝ်ႉၶႃႈ။',
+        })
+      );
+    } catch {
+      onToast?.(APK_RELEASES_URL);
+    }
+  };
 
   const handleCopyUrl = async () => {
     try {
@@ -103,10 +147,10 @@ export function DownloadHubModal({
       window.setTimeout(() => setCopiedUrl(false), 1800);
       onToast?.(
         tr(language, {
-          my: 'App လင့်ခ် ကူးယူပြီးပါပြီ။ Chrome တွင် ဖွင့်နိုင်ပါသည်။',
-          en: 'App link copied. Open it in Chrome or Safari.',
-          blk: 'ကူးထွူလဲဉ်း App လင့်ခ်သွူ။ ဗွောင် Chrome ကိုသွော့။',
-          shn: 'ၵူးဢဝ်လိင်ႉ App ယဝ်ႉၶႃႈ။ ပိုတ်ႇၼႂ်း Chrome လႆႈၶႃႈ။',
+          my: 'Web App လင့်ခ် ကူးယူပြီးပါပြီ။ Chrome တွင် ဖွင့်နိုင်ပါသည်။',
+          en: 'Web App link copied. Open it in Chrome or Safari.',
+          blk: 'ကူးထွူလဲဉ်း Web App လင့်ခ်သွူ။ ဗွောင် Chrome ကိုသွော့။',
+          shn: 'ၵူးဢဝ်လိင်ႉ Web App ယဝ်ႉၶႃႈ။ ပိုတ်ႇၼႂ်း Chrome လႆႈၶႃႈ။',
         })
       );
     } catch {
@@ -173,23 +217,42 @@ export function DownloadHubModal({
                   shn: 'လူတ်ႇဢဝ် smart-id-debug.apk ၵမ်းသိုဝ်ႈၼႂ်း GitHub Releases ၶႃႈ။',
                 })}
               </p>
-              <a
-                href={APK_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-3d w-full min-h-[40px] px-3 rounded-xl bg-[#0F5C4D] hover:bg-[#0B463B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 text-3d-white"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>
-                  {tr(language, {
-                    my: 'APK ဒေါင်းလုဒ် ဖွင့်ရန်',
-                    en: 'Download APK (Latest)',
-                    blk: 'ဗွောင် APK ဒေါင်းလုဒ်',
-                    shn: 'ပိုတ်ႇလူတ်ႇ APK',
-                  })}
-                </span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-85" />
-              </a>
+              <div className="flex items-center gap-2">
+                <a
+                  href={APK_RELEASES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-3d flex-1 min-h-[40px] px-3 rounded-xl bg-[#0F5C4D] hover:bg-[#0B463B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 text-3d-white"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>
+                    {tr(language, {
+                      my: 'APK ဒေါင်းလုဒ် ဖွင့်ရန်',
+                      en: 'Download APK',
+                      blk: 'ဗွောင် APK ဒေါင်းလုဒ်',
+                      shn: 'ပိုတ်ႇလူတ်ႇ APK',
+                    })}
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyApkUrl()}
+                  className="min-h-[40px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#F6F8F7] dark:bg-[#142520] text-[11px] font-semibold text-[#121C1A] dark:text-[#ECF1EF] inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+                  aria-label="Copy APK link"
+                >
+                  {copiedApk ? (
+                    <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {copiedApk
+                      ? tr(language, { my: 'ကူးပြီး', en: 'Copied', blk: 'ကူးထွူ', shn: 'ၵူးယဝ်ႉ' })
+                      : tr(language, { my: 'ကူး', en: 'Copy', blk: 'ကူး', shn: 'ၵူး' })}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -218,6 +281,17 @@ export function DownloadHubModal({
                   shn: 'ၶဝ်ႈ Google Login ငၢႆႈငႅမ်ႈ လႄႈ ၸႂ်ႉဢွပ်ႉလၢႆးလႆႈၶႃႈ။',
                 })}
               </p>
+
+              {liveWeb.isFallbackUnpublished && (
+                <p className="text-[10.5px] leading-relaxed rounded-lg bg-amber-500/12 border border-amber-500/30 text-amber-900 dark:text-amber-200 px-2.5 py-2">
+                  {tr(language, {
+                    my: 'မှတ်ချက် — Web App ကို Publish / Share မလုပ်ရသေးပါက Web link သည် Page not found ပြတတ်ပါသည်။ ဦးစွာ Publish လုပ်ပြီးမှ Chrome ဖြင့် ဖွင့်ပါ။',
+                    en: 'Note: The web link shows “Page not found” until you publish or share the app first. Publish once, then open in Chrome.',
+                    blk: 'မတ်တောင်ꩻ — မဉ်ႏတ Publish / Share ဒွိုန်းနဝ်ꩻ Web link အီႏပျꩻ Page not found သွူ။ Publish ထွူမꩻ ဗွောင်တွမ်ႏ Chrome သွော့။',
+                    shn: 'မၢႆတွင်း — ပေႃးပႆႇ Publish / Share ၼႆ Web link တေၼႄ Page not found ၶႃႈ။ Publish ဢွၼ်တၢင်းသေ ၸင်ႇပိုတ်ႇၼႂ်း Chrome ၶႃႈ။',
+                  })}
+                </p>
+              )}
 
               {isInstallable && !isInstalled ? (
                 <button
@@ -320,7 +394,6 @@ export function DownloadHubModal({
                 </div>
               )}
 
-              {/* Quick Copy & Share Row */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
@@ -384,13 +457,6 @@ export function PWAInstallButton({
     setShowHub(true);
   };
 
-  const label = tr(language, {
-    my: 'Download App',
-    en: 'Download App',
-    blk: 'Download App',
-    shn: 'Download App',
-  });
-
   return (
     <>
       {variant === 'menu' && (
@@ -401,9 +467,7 @@ export function PWAInstallButton({
             className="min-h-[36px] px-2 rounded-lg bg-[#0F5C4D]/12 dark:bg-[#22C55E]/15 text-[#0F5C4D] dark:text-[#4ADE80] hover:bg-[#0F5C4D]/20 text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {tr(language, { my: 'Download', en: 'Download', blk: 'Download', shn: 'Download' })}
-            </span>
+            <span className="truncate">Download</span>
           </button>
           <button
             type="button"
@@ -411,9 +475,7 @@ export function PWAInstallButton({
             className="min-h-[36px] px-2 rounded-lg bg-[#3B82F6]/12 dark:bg-[#3B82F6]/20 text-[#2563EB] dark:text-[#60A5FA] hover:bg-[#3B82F6]/20 text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {tr(language, { my: 'Share', en: 'Share', blk: 'Share', shn: 'Share' })}
-            </span>
+            <span className="truncate">Share</span>
           </button>
         </div>
       )}
@@ -460,7 +522,7 @@ export function PWAInstallButton({
           className="inline-flex items-center gap-1 text-[11px] font-bold text-[#16A34A] dark:text-[#4ADE80] hover:underline cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>{label}</span>
+          <span>Download App</span>
         </button>
       )}
 

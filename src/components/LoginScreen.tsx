@@ -23,9 +23,9 @@ import type { BgPreset, Language, ThemeMode } from '../types/vault';
 import { APP_ICON_URL, COPY, LANGUAGES, tr } from '../lib/i18n';
 import { BG_PRESETS, getBgPresetConfig } from '../lib/themePresets';
 import { AboutContactModal } from './AboutContactSection';
-import { DownloadHubModal, shareSmartIdApp } from './PWAInstallButton';
+import { DownloadHubModal, getLiveWebAppUrl, shareSmartIdApp } from './PWAInstallButton';
 import { isAndroidWebView, isCapacitorNative } from '../hooks/usePWAInstall';
-import { Download, Share2 } from 'lucide-react';
+import { ArrowRight, Download, ExternalLink, Lock, Share2 } from 'lucide-react';
 
 interface CapacitorFirebaseAuthPlugin {
   signInWithGoogle?: () => Promise<{
@@ -49,6 +49,7 @@ interface LoginScreenProps {
   onToggleTheme: () => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeBgPreset: (preset: BgPreset) => void;
+  onEnterDeviceMode: () => void;
 }
 
 export function LoginScreen({
@@ -58,9 +59,11 @@ export function LoginScreen({
   onToggleTheme,
   onChangeLanguage,
   onChangeBgPreset,
+  onEnterDeviceMode,
 }: LoginScreenProps) {
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isWebViewBlocked, setIsWebViewBlocked] = useState(false);
   const [showColors, setShowColors] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -146,12 +149,13 @@ export function LoginScreen({
         isAndroidWebView() ||
         rawMessage.toLowerCase().includes('disallowed_useragent')
       ) {
+        setIsWebViewBlocked(true);
         setError(
           tr(language, {
-            my: 'Android WebView APK ထဲတွင် Google OAuth ကန့်သတ်ထားပါသည်။ GitHub Secrets ထဲ GOOGLE_SERVICES_JSON ထည့်၍ APK ပြန်ထုတ်ပါ သို့မဟုတ် Chrome မှ “Install App” ဖြင့် ဝင်သုံးနိုင်ပါသည်။',
-            en: 'Google restricts web popup login inside Android WebView APKs. Add GOOGLE_SERVICES_JSON to GitHub Secrets to enable native Google Sign-In, or install via Chrome “Install App”.',
-            blk: 'Android WebView APK ကို Google OAuth ပေ့ꩻခါꩻဒျာႏသွူ။ သော့ꩻ GOOGLE_SERVICES_JSON GitHub Secrets ကိုထွူ ထုတ်ယင်း APK (မွေးတဝ်းတဲ့ သုံꩻ Chrome “Install App”) သွော့။',
-            shn: 'ၼႂ်း Android WebView APK ၼႆႉ Google ႁႄႉဝႆႉ popup လွၵ်ႉဢိၼ်ႇၶႃႈ။ သႂ်ႇ GOOGLE_SERVICES_JSON ၼႂ်း GitHub Secrets သေ ႁဵတ်းဢွၵ်ႇ APK ၶိုၼ်း ဢမ်ႇၼၼ် ၸႂ်ႉ Chrome “Install App” ၶႃႈ။',
+            my: 'Android APK WebView ထဲတွင် Google popup ကို Google မှ ကန့်သတ်ထားပါသည်။ အောက်ပါ “ဖုန်းထဲတွင် တိုက်ရိုက်ဝင်သုံးမည်” ခလုတ်ဖြင့် ချက်ချင်း ဝင်သုံးနိုင်ပါသည် (PIN လော့ခ် ခတ်ထားနိုင်သည်)။',
+            en: 'Google restricts web popup login inside Android APK WebViews. Tap “Continue on This Phone” below to enter right away with PIN protection, or open in Chrome for Google Cloud sync.',
+            blk: 'Android APK WebView ကို Google ပေ့ꩻခါꩻ popup သွူ။ နျꩻ “နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို” လ့ယိုတဲင် သုံꩻလꩻစွဉ်ႏသွူ။',
+            shn: 'ၼႂ်း Android APK WebView ၼႆႉ Google ႁႄႉဝႆႉ popup ၶႃႈ။ တဵၵ်း “ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း” တႂ်ႈၼႆႉသေ ၸႂ်ႉလႆႈၵမ်းလဵဝ်ၶႃႈ။',
           })
         );
       } else if (code === 'auth/popup-blocked') {
@@ -410,9 +414,63 @@ export function LoginScreen({
                 </div>
 
                 {error && (
-                  <p className="text-xs text-[#DC2626] dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 rounded-xl px-3.5 py-2.5 leading-relaxed">
-                    {error}
-                  </p>
+                  <div className="text-xs text-[#DC2626] dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 rounded-xl px-3.5 py-2.5 space-y-2 leading-relaxed">
+                    <p>{error}</p>
+                    {isWebViewBlocked && (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={onEnterDeviceMode}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F5C4D] hover:bg-[#0B463B] text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>
+                            {tr(language, {
+                              my: 'ယခု ဖုန်းထဲတိုက်ရိုက်ဝင်သုံးမည်',
+                              en: 'Enter Phone Vault Now',
+                              blk: 'နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို',
+                              shn: 'ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း',
+                            })}
+                          </span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                        {!getLiveWebAppUrl().isFallbackUnpublished ? (
+                          <a
+                            href={getLiveWebAppUrl().url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2563EB] text-white text-[11px] font-bold"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>
+                              {tr(language, {
+                                my: 'Chrome ဖြင့်ဖွင့်မည်',
+                                en: 'Open in Chrome',
+                                blk: 'ဗွောင်တွမ်ႏ Chrome',
+                                shn: 'ပိုတ်ႇၼႂ်း Chrome',
+                              })}
+                            </span>
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDownloadOpen(true)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-white/80 dark:bg-black/20 text-[#991B1B] dark:text-red-200 text-[11px] font-semibold cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>
+                              {tr(language, {
+                                my: 'Web / PWA လမ်းညွှန်',
+                                en: 'Web / PWA Guide',
+                                blk: 'လမ်းညွှန် Web / PWA',
+                                shn: 'ၶေႃႈၼႄႉၼမ်း Web / PWA',
+                              })}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {/* Animated 4-Color LED Google Sign-In Button */}
@@ -464,9 +522,36 @@ export function LoginScreen({
                     </span>
                   </button>
                 </div>
+
+                {/* Instant Private Phone / Offline Vault Entry (Always works inside Android APK!) */}
+                <div className="flex items-center gap-2 pt-0.5">
+                  <span className="flex-1 h-px bg-black/10 dark:bg-white/12" />
+                  <span className="text-[10.5px] font-semibold text-[#647470] dark:text-[#8FA09B]">
+                    {tr(language, { my: 'သို့မဟုတ်', en: 'OR', blk: 'မွေးတဝ်းတဲ့', shn: 'ဢမ်ႇၼၼ်' })}
+                  </span>
+                  <span className="flex-1 h-px bg-black/10 dark:bg-white/12" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onEnterDeviceMode}
+                  className="btn-3d w-full min-h-[46px] px-3.5 rounded-xl bg-[#0F5C4D] hover:bg-[#0B463B] text-white text-[12.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.985]"
+                >
+                  <Lock className="w-4 h-4 shrink-0 text-[#4ADE80]" />
+                  <span className="text-3d-white">
+                    {tr(language, {
+                      my: 'ဖုန်းထဲတွင် တိုက်ရိုက်ဝင်သုံးမည် (APK / Offline)',
+                      en: 'Continue on This Phone (APK / Offline)',
+                      blk: 'နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို (APK / Offline)',
+                      shn: 'ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း (APK / Offline)',
+                    })}
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0 opacity-90" />
+                </button>
               </div>
             </div>
           </div>
+
           {/* Prominent Download & Share Quick Action Buttons */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="led-box-slim rounded-xl">
@@ -476,14 +561,7 @@ export function LoginScreen({
                 className={`w-full min-h-[44px] px-3 rounded-[10.5px] ${bg.cardLight} ${bg.cardDark} hover:opacity-95 text-[#0F5C4D] dark:text-[#4ADE80] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer`}
               >
                 <Download className="w-4 h-4 shrink-0" />
-                <span className="text-3d">
-                  {tr(language, {
-                    my: 'Download',
-                    en: 'Download',
-                    blk: 'Download',
-                    shn: 'Download',
-                  })}
-                </span>
+                <span className="text-3d">Download</span>
               </button>
             </div>
             <div className="led-box-slim rounded-xl">

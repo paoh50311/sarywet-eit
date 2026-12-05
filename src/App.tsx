@@ -83,9 +83,21 @@ function mergeLocalPortraits(nrcs: NrcRecord[]): NrcRecord[] {
   return nrcs.map((n) => (map[n.id] ? { ...n, portraitUrl: map[n.id] } : n));
 }
 
+const LOCAL_MODE_KEY = 'sarywet_local_device_mode';
+const LOCAL_VAULT_UID = 'local-device';
+
+function readInitialLocalMode(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [localMode, setLocalMode] = useState<boolean>(() => readInitialLocalMode());
   const [isSyncing, setIsSyncing] = useState(false);
 
   const [settings, setSettings] = useState<VaultSettings>(() => loadLocalSettings());
@@ -198,12 +210,18 @@ export default function App() {
     [language, showToast]
   );
 
-  // Firebase Auth listener
+  // Firebase Auth listener (supports both Google Cloud & on-device APK/Offline mode)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        try {
+          localStorage.removeItem(LOCAL_MODE_KEY);
+        } catch {
+          // ignore
+        }
+        setLocalMode(false);
         const cached = loadCachedUserVault(nextUser.uid);
         if (cached) {
           setNrcs(mergeLocalPortraits(cached.nrcs));
@@ -212,6 +230,19 @@ export default function App() {
           setDocs(cached.docs);
         }
         void syncFromCloud(nextUser, false);
+      } else if (readInitialLocalMode()) {
+        setLocalMode(true);
+        const localCached = loadCachedUserVault(LOCAL_VAULT_UID);
+        if (localCached) {
+          setNrcs(mergeLocalPortraits(localCached.nrcs));
+          setHouseholds(localCached.households);
+          setNotes(localCached.notes);
+          setDocs(localCached.docs);
+        }
+        const localSettings = loadLocalSettings();
+        if (localSettings.pinHash) {
+          setIsLocked(true);
+        }
       } else {
         setNrcs([]);
         setHouseholds([]);
@@ -224,11 +255,45 @@ export default function App() {
     return unsub;
   }, [syncFromCloud]);
 
-  // Keep per-user local offline cache fresh whenever state updates
+  // Keep per-user (or on-device) local offline cache fresh whenever state updates
   useEffect(() => {
-    if (!user) return;
-    persistCachedUserVault(user.uid, { nrcs, households, notes, docs });
-  }, [user, nrcs, households, notes, docs]);
+    const vaultKey = user ? user.uid : localMode ? LOCAL_VAULT_UID : null;
+    if (!vaultKey) return;
+    persistCachedUserVault(vaultKey, { nrcs, households, notes, docs });
+  }, [user, localMode, nrcs, households, notes, docs]);
+
+  const handleEnterDeviceMode = () => {
+    try {
+      localStorage.setItem(LOCAL_MODE_KEY, '1');
+    } catch {
+      // ignore
+    }
+    const localCached = loadCachedUserVault(LOCAL_VAULT_UID);
+    if (localCached) {
+      setNrcs(mergeLocalPortraits(localCached.nrcs));
+      setHouseholds(localCached.households);
+      setNotes(localCached.notes);
+      setDocs(localCached.docs);
+    } else {
+      setNrcs([]);
+      setHouseholds([]);
+      setNotes([]);
+      setDocs([]);
+    }
+    const localSettings = loadLocalSettings();
+    if (localSettings.pinHash) {
+      setIsLocked(true);
+    }
+    setLocalMode(true);
+    showToast(
+      tr(language, {
+        my: 'ဖုန်းအတွင်း လုံခြုံစွာ ဝင်ရောက်ပြီးပါပြီ။ Settings တွင် PIN လော့ခ် ခတ်ထားနိုင်ပါသည်။',
+        en: 'Opened private phone vault. You can set a PIN lock in Settings.',
+        blk: 'နွို့ထွူလဲဉ်း ဖုန်းကိုသွူ။ သော့ꩻ PIN လော့ခ် Settings ကိုလꩻဒျာႏသွူ။',
+        shn: 'ၶဝ်ႈၸႂ်ႉၼႂ်းၾူၼ်းယဝ်ႉၶႃႈ။ သႂ်ႇလွၵ်ႉ PIN ၼႂ်း Settings လႆႈၶႃႈ။',
+      })
+    );
+  };
 
   const handleUpdateSettings = (next: VaultSettings) => {
     const prev = settings;
@@ -269,7 +334,16 @@ export default function App() {
 
   const handleSignOut = async () => {
     setMenuOpen(false);
-    await signOut(auth).catch(() => {});
+    setIsLocked(false);
+    try {
+      localStorage.removeItem(LOCAL_MODE_KEY);
+    } catch {
+      // ignore
+    }
+    setLocalMode(false);
+    if (user) {
+      await signOut(auth).catch(() => {});
+    }
     showToast(
       tr(language, {
         my: 'အကောင့်မှ ထွက်ပြီးပါပြီ။',
@@ -419,15 +493,17 @@ export default function App() {
   };
 
   const handleLoadSamples = async () => {
-    if (!user) return;
+    if (!user && !localMode) return;
     setIsSyncing(true);
     try {
-      for (const n of SAMPLE_NRC_RECORDS) {
-        await saveNrcCloud(user.uid, n);
-      }
-      await saveHouseholdCloud(user.uid, SAMPLE_HOUSEHOLD_RECORD, []);
-      for (const note of SAMPLE_NOTES) {
-        await saveNoteCloud(user.uid, note);
+      if (user) {
+        for (const n of SAMPLE_NRC_RECORDS) {
+          await saveNrcCloud(user.uid, n);
+        }
+        await saveHouseholdCloud(user.uid, SAMPLE_HOUSEHOLD_RECORD, []);
+        for (const note of SAMPLE_NOTES) {
+          await saveNoteCloud(user.uid, note);
+        }
       }
       setNrcs((prev) => [
         ...prev.filter((x) => !x.isSample),
@@ -560,8 +636,8 @@ export default function App() {
     );
   }
 
-  // Google Login Gate (with rotating 4-color LED lights!)
-  if (!user) {
+  // Login Gate (supports Google Cloud Sign-In AND instant Private Phone Vault for Android APK)
+  if (!user && !localMode) {
     return (
       <LoginScreen
         language={language}
@@ -570,6 +646,7 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onChangeLanguage={handleChangeLanguage}
         onChangeBgPreset={handleChangeBgPreset}
+        onEnterDeviceMode={handleEnterDeviceMode}
       />
     );
   }
@@ -587,8 +664,23 @@ export default function App() {
     );
   }
 
-  const userName = user.displayName || user.email?.split('@')[0] || 'User';
-  const userEmail = user.email || '';
+  const userName = user
+    ? user.displayName || user.email?.split('@')[0] || 'User'
+    : tr(language, {
+        my: 'ကိုယ်ပိုင်ဖုန်းအိတ်',
+        en: 'My Phone Vault',
+        blk: 'နမ်းပဲင်ႏဖုန်းထုံ',
+        shn: 'ထူင်ၾူၼ်းသုၼ်ႇတူဝ်',
+      });
+  const userEmail = user
+    ? user.email || ''
+    : tr(language, {
+        my: 'Offline · ဖုန်းအတွင်းသိမ်းဆည်းမှု',
+        en: 'Offline · Saved on this device',
+        blk: 'Offline · သိမ်ꩻခါꩻဖုန်းကို',
+        shn: 'Offline · သိမ်းဝႆႉၼႂ်းၾူၼ်း',
+      });
+  const userPhoto = user?.photoURL || null;
   const totalMembers = households.reduce((sum, h) => sum + h.members.length, 0);
   const topTitle =
     activeTab === 'home' ? COPY.brand[language] : COPY.nav[activeTab][language];
@@ -845,7 +937,8 @@ export default function App() {
             <SettingsView
               userEmail={userEmail}
               userName={userName}
-              userPhoto={user.photoURL}
+              userPhoto={userPhoto}
+              isCloudMode={Boolean(user)}
               nrcs={nrcs}
               households={households}
               notes={notes}
@@ -853,7 +946,13 @@ export default function App() {
               settings={settings}
               isSyncing={isSyncing}
               onUpdateSettings={handleUpdateSettings}
-              onSyncNow={() => void syncFromCloud(user, true)}
+              onSyncNow={() => {
+                if (user) {
+                  void syncFromCloud(user, true);
+                } else {
+                  handleSignOut();
+                }
+              }}
               onLockNow={() => setIsLocked(true)}
               onSignOut={handleSignOut}
               onImportBackup={handleImportBackup}
@@ -955,9 +1054,9 @@ export default function App() {
                     <div className="px-4 pb-4 -mt-11 text-center space-y-2">
                       <div className="relative inline-block">
                         <div className="led-ring w-[78px] h-[78px] mx-auto">
-                          {user.photoURL ? (
+                          {userPhoto ? (
                             <img
-                              src={user.photoURL}
+                              src={userPhoto}
                               alt={userName}
                               referrerPolicy="no-referrer"
                               className="w-full h-full rounded-full object-cover bg-white dark:bg-[#0D1412]"
@@ -1303,29 +1402,31 @@ export default function App() {
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={isSyncing}
-                      onClick={() => {
-                        void syncFromCloud(user, true);
-                        setMenuOpen(false);
-                      }}
-                      className="w-full min-h-[38px] px-2.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/6 flex items-center gap-2 text-xs font-medium cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 text-[#52605D] dark:text-[#9AA8A4] ${
-                          isSyncing ? 'animate-spin' : ''
-                        }`}
-                      />
-                      <span>
-                        {tr(language, {
-                          my: 'Cloud မှ ပြန်ဆွဲရန်',
-                          en: 'Sync Cloud Now',
-                          blk: 'ထွို့ꩻယင်း Cloud ဒေတာ',
-                          shn: 'ၸၼ်ၶေႃႈမုၼ်း Cloud ၶိုၼ်း',
-                        })}
-                      </span>
-                    </button>
+                    {user && (
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={() => {
+                          void syncFromCloud(user, true);
+                          setMenuOpen(false);
+                        }}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/6 flex items-center gap-2 text-xs font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-[#52605D] dark:text-[#9AA8A4] ${
+                            isSyncing ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>
+                          {tr(language, {
+                            my: 'Cloud မှ ပြန်ဆွဲရန်',
+                            en: 'Sync Cloud Now',
+                            blk: 'ထွို့ꩻယင်း Cloud ဒေတာ',
+                            shn: 'ၸၼ်ၶေႃႈမုၼ်း Cloud ၶိုၼ်း',
+                          })}
+                        </span>
+                      </button>
+                    )}
                     <PWAInstallButton
                       language={language}
                       variant="menu"

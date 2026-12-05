@@ -1329,6 +1329,7 @@ export default function App() {
                     <PWAInstallButton
                       language={language}
                       variant="menu"
+                      onToast={showToast}
                       onInstalled={() => {
                         setMenuOpen(false);
                         showToast(

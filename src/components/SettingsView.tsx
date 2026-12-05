@@ -733,6 +733,7 @@ export function SettingsView({
           <PWAInstallButton
             language={language}
             variant="card"
+            onToast={onToast}
             onInstalled={() =>
               onToast(
                 tr(language, {

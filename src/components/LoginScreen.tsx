@@ -23,8 +23,9 @@ import type { BgPreset, Language, ThemeMode } from '../types/vault';
 import { APP_ICON_URL, COPY, LANGUAGES, tr } from '../lib/i18n';
 import { BG_PRESETS, getBgPresetConfig } from '../lib/themePresets';
 import { AboutContactModal } from './AboutContactSection';
-import { PWAInstallButton } from './PWAInstallButton';
+import { DownloadHubModal, shareSmartIdApp } from './PWAInstallButton';
 import { isAndroidWebView, isCapacitorNative } from '../hooks/usePWAInstall';
+import { Download, Share2 } from 'lucide-react';
 
 interface CapacitorFirebaseAuthPlugin {
   signInWithGoogle?: () => Promise<{
@@ -62,6 +63,7 @@ export function LoginScreen({
   const [error, setError] = useState<string | null>(null);
   const [showColors, setShowColors] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -465,11 +467,48 @@ export function LoginScreen({
               </div>
             </div>
           </div>
+          {/* Prominent Download & Share Quick Action Buttons */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="led-box-slim rounded-xl">
+              <button
+                type="button"
+                onClick={() => setDownloadOpen(true)}
+                className={`w-full min-h-[44px] px-3 rounded-[10.5px] ${bg.cardLight} ${bg.cardDark} hover:opacity-95 text-[#0F5C4D] dark:text-[#4ADE80] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer`}
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span className="text-3d">
+                  {tr(language, {
+                    my: 'Download',
+                    en: 'Download',
+                    blk: 'Download',
+                    shn: 'Download',
+                  })}
+                </span>
+              </button>
+            </div>
+            <div className="led-box-slim rounded-xl">
+              <button
+                type="button"
+                onClick={() => void shareSmartIdApp(language, showToast)}
+                className={`w-full min-h-[44px] px-3 rounded-[10.5px] ${bg.cardLight} ${bg.cardDark} hover:opacity-95 text-[#2563EB] dark:text-[#60A5FA] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer`}
+              >
+                <Share2 className="w-4 h-4 shrink-0" />
+                <span className="text-3d">
+                  {tr(language, {
+                    my: 'Share မျှဝေ',
+                    en: 'Share App',
+                    blk: 'Share App',
+                    shn: 'Share App',
+                  })}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Footer reassurance + About Us / Contact Us / Install App */}
+        {/* Footer reassurance + About Us / Contact Us */}
         <div className="space-y-2 pb-1 text-center">
-          <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1">
+          <div className="flex items-center justify-center gap-3.5">
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
@@ -487,21 +526,6 @@ export function LoginScreen({
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Contact Us</span>
             </button>
-            <span className="text-black/20 dark:text-white/20 text-xs">·</span>
-            <PWAInstallButton
-              language={language}
-              variant="link"
-              onInstalled={() =>
-                showToast(
-                  tr(language, {
-                    my: 'ဖုန်းထဲ App ထည့်သွင်းပြီးပါပြီ။',
-                    en: 'App installed on your device.',
-                    blk: 'သော့ꩻထွူလဲဉ်း App ဖုန်းကိုသွူ။',
-                    shn: 'သႂ်ႇ App ၼႂ်းၾူၼ်းယဝ်ႉၶႃႈ။',
-                  })
-                )
-              }
-            />
           </div>
           <p className="text-[11px] text-[#52605D] dark:text-[#8E9E9A] leading-relaxed">
             {COPY.privacyNote[language]}
@@ -516,6 +540,13 @@ export function LoginScreen({
         open={aboutOpen}
         language={language}
         onClose={() => setAboutOpen(false)}
+        onToast={showToast}
+      />
+
+      <DownloadHubModal
+        open={downloadOpen}
+        language={language}
+        onClose={() => setDownloadOpen(false)}
         onToast={showToast}
       />
 

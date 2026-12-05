@@ -12,6 +12,9 @@ on:
       - main
       - master
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Smart ID Android APK
@@ -178,3 +181,18 @@ jobs:
           name: smart-id-android-apk
           path: apk-output/*.apk
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: v1.0.${{ github.run_number }}
+        run: |
+          NOTES="Smart ID Android APK (Build #${GITHUB_RUN_NUMBER}). Tap **smart-id-debug.apk** below to download and install directly on Android (no zip extraction needed)."
+          if [ -f "apk-output/smart-id-release.apk" ]; then
+            NOTES="Smart ID Android APK (Build #${GITHUB_RUN_NUMBER}) — signed **smart-id-release.apk** and **smart-id-debug.apk** attached below."
+          fi
+          gh release create "$TAG_NAME" apk-output/*.apk \
+            --title "Smart ID ${TAG_NAME}" \
+            --notes "$NOTES" \
+            --latest || \
+          gh release upload "$TAG_NAME" apk-output/*.apk --clobber

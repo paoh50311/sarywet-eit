@@ -21,8 +21,8 @@ APK မထုတ်ဘဲ ချက်ချင်း ဖုန်း App အတ
 ### အဆင့် (၂) — APK အလိုအလျောက် တည်ဆောက်ပြီး ဒေါင်းလုဒ်ဆွဲပါ
 - **AI စာရွက်ဖတ်စနစ် Backend URL (`VITE_API_BASE_URL`)** ကို workflow ထဲတွင် မူလတန်ဖိုး အသင့်ထည့်ပေးထားပြီး Server CORS ကိုပါ ဖွင့်ပေးထားပြီးဖြစ်ပါသည်။ (နောက်ပိုင်း Server URL ပြောင်းလျှင် GitHub Secret `VITE_API_BASE_URL` တွင် သို့မဟုတ် App → **Settings → APK အတွက် AI Server URL** တွင် ပြောင်းနိုင်သည်။)
 - Custom 4-color LED launcher icon + Android adaptive maskable icon များကို အလိုအလျောက် ထည့်ပေးမည်။
-1. GitHub Repository → **Actions** tab → **Build Android APK** ကို နှိပ်ပါ။
-2. ၃–၅ မိနစ်အတွင်း အစိမ်းရောင် ✔ ပြီးသွားလျှင် အောက်ဆုံး **Artifacts → `smart-id-android-apk`** ကို ဒေါင်းလုဒ်ဆွဲပြီး zip ဖြည်ကာ `smart-id-debug.apk` ကို ဖုန်းတွင် Install လုပ်ပါ။
+1. GitHub Repository → **Actions** tab → **Build Android APK** ကို စစ်ဆေးပါ။
+2. ၃–၅ မိနစ်အတွင်း အစိမ်းရောင် ✔ ပြီးသွားလျှင် GitHub Repository ပင်မစာမျက်နှာရှိ **Releases → Latest (`Smart ID v1.0.x`)** မှ **`smart-id-debug.apk`** ကို zip မဖြည်ဘဲ တိုက်ရိုက် ဒေါင်းလုဒ်ဆွဲ Install လုပ်နိုင်ပါပြီ (Actions → Artifacts ထဲတွင်လည်း `smart-id-android-apk` ပါရှိသည်)။
 
 ### အဆင့် (၃) — Native Android Google Sign-In ဖွင့်လိုပါက (အကြံပြု)
 Android WebView APK ထဲတွင် Google OAuth popup ကို Google မှ ကန့်သတ်တတ်သောကြောင့် APK ထဲ၌ Google Login ချောမွေ့စွာ ဝင်နိုင်ရန် —

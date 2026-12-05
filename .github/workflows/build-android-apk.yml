@@ -66,8 +66,8 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "GOOGLE_SERVICES_JSON detected — enabling native Android Google Sign-In plugin..."
-            npm install --no-save --no-audit --no-fund --legacy-peer-deps @capawesome/capacitor-firebase-authentication@6
+            echo "GOOGLE_SERVICES_JSON detected — installing @capacitor-firebase/authentication@6.3.1..."
+            npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor-firebase/authentication@6.3.1
           fi
 
       - name: Initialize Capacitor Android project
@@ -87,15 +87,45 @@ jobs:
           fi
           node -e '
             const fs = require("fs");
-            const raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
+            const raw = (process.env.GOOGLE_SERVICES_JSON || "").replace(/^\uFEFF/, "").trim();
             let jsonText = raw;
             if (!raw.startsWith("{")) {
-              jsonText = Buffer.from(raw, "base64").toString("utf8").trim();
+              jsonText = Buffer.from(raw, "base64").toString("utf8").replace(/^\uFEFF/, "").trim();
             }
-            const parsed = JSON.parse(jsonText);
-            if (!parsed.project_info || !Array.isArray(parsed.client)) {
-              throw new Error("Invalid google-services.json structure.");
+            let parsed;
+            try {
+              parsed = JSON.parse(jsonText);
+            } catch (e) {
+              console.error("ERROR: GOOGLE_SERVICES_JSON secret is not valid JSON or base64-encoded JSON:", e.message);
+              process.exit(1);
             }
+            if (!parsed.project_info || !Array.isArray(parsed.client) || parsed.client.length === 0) {
+              console.error("ERROR: GOOGLE_SERVICES_JSON is missing project_info or client array.");
+              process.exit(1);
+            }
+
+            // Ensure web OAuth client (client_type: 3) is present so default_web_client_id is generated for idToken
+            let webClientId = "";
+            if (fs.existsSync("firebase-applet-config.json")) {
+              const fbCfg = JSON.parse(fs.readFileSync("firebase-applet-config.json", "utf8"));
+              webClientId = (fbCfg.oAuthClientId || "").trim();
+            }
+            if (webClientId) {
+              for (const c of parsed.client) {
+                c.oauth_client = Array.isArray(c.oauth_client) ? c.oauth_client : [];
+                const hasWeb = c.oauth_client.some((o) => o && o.client_type === 3 && o.client_id);
+                if (!hasWeb) {
+                  c.oauth_client.push({ client_id: webClientId, client_type: 3 });
+                }
+                c.services = c.services || {};
+                c.services.appinvite_service = c.services.appinvite_service || { other_platform_oauth_client: [] };
+                const others = c.services.appinvite_service.other_platform_oauth_client;
+                if (Array.isArray(others) && !others.some((o) => o && o.client_type === 3 && o.client_id)) {
+                  others.push({ client_id: webClientId, client_type: 3 });
+                }
+              }
+            }
+
             fs.writeFileSync("android/app/google-services.json", JSON.stringify(parsed, null, 2));
 
             const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
@@ -105,6 +135,16 @@ jobs:
               providers: ["google.com"]
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
+
+            // Enable Google Play Services Auth runtime dependency required by @capacitor-firebase/authentication
+            const varsPath = "android/variables.gradle";
+            if (fs.existsSync(varsPath)) {
+              let varsText = fs.readFileSync(varsPath, "utf8");
+              if (!varsText.includes("rgcfaIncludeGoogle")) {
+                varsText = varsText.replace(/ext\s*\{/, "ext {\n    rgcfaIncludeGoogle = true");
+                fs.writeFileSync(varsPath, varsText);
+              }
+            }
           '
           echo "NATIVE_GOOGLE_AUTH=true" >> "$GITHUB_ENV"
           echo "Native Android Google Sign-In configured successfully."

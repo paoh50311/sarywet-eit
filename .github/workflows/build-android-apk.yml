@@ -14,7 +14,7 @@ on:
 
 jobs:
   build-apk:
-    name: Build Sarywet Eit Android APK
+    name: Build Smart ID Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -40,15 +40,19 @@ jobs:
 
       - name: Build Vite web bundle (with pre-configured AI backend URL)
         env:
-          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || secrets.VITE_API_BASE_URL || 'https://ais-pre-vvujh74zsmn5ichjiasegi-592987254268.asia-northeast1.run.app' }}
-        run: npm run build
+          INPUT_API_URL: ${{ github.event.inputs.api_base_url }}
+          SECRET_API_URL: ${{ secrets.VITE_API_BASE_URL }}
+          DEFAULT_API_URL: https://ais-pre-vvujh74zsmn5ichjiasegi-592987254268.asia-northeast1.run.app
+        run: |
+          export VITE_API_BASE_URL="${INPUT_API_URL:-${SECRET_API_URL:-$DEFAULT_API_URL}}"
+          npm run build
 
       - name: Install Capacitor Android tooling
         env:
-          HAS_GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          if [ "$HAS_GOOGLE_SERVICES" = "true" ]; then
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "GOOGLE_SERVICES_JSON detected — enabling native Android Google Sign-In plugin..."
             npm install --no-save --no-audit --no-fund --legacy-peer-deps @capawesome/capacitor-firebase-authentication@6
           fi
@@ -60,10 +64,13 @@ jobs:
           fi
 
       - name: Decode google-services.json (if provided via GitHub Secret)
-        if: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "No GOOGLE_SERVICES_JSON secret set — skipping native Firebase config."
+            exit 0
+          fi
           echo "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
           node -e '
             const fs = require("fs");
@@ -130,16 +137,19 @@ jobs:
       - name: Prepare APK artifacts
         run: |
           mkdir -p apk-output
-          cp android/app/build/outputs/apk/debug/app-debug.apk apk-output/sarywet-eit-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk-output/smart-id-debug.apk
 
       - name: Build & sign Release APK (optional, when keystore secrets are set)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "No release keystore secrets configured — skipping signed release APK."
+            exit 0
+          fi
           echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
           cd android
           ./gradlew assembleRelease --no-daemon \
@@ -147,12 +157,12 @@ jobs:
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASS"
-          cp app/build/outputs/apk/release/app-release.apk ../apk-output/sarywet-eit-release.apk
+          cp app/build/outputs/apk/release/app-release.apk ../apk-output/smart-id-release.apk
           rm -f app/release.keystore
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sarywet-eit-android-apk
+          name: smart-id-android-apk
           path: apk-output/*.apk
           retention-days: 30

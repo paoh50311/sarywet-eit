@@ -91,10 +91,10 @@ export function formatShortDate(iso: string, lang: Language): string {
 
 export const COPY = {
   brand: {
-    my: 'စာရွက်အိတ်',
-    en: 'Sarywet Eit',
-    blk: 'လိတ်လာႏထုံ',
-    shn: 'ထူင်လိၵ်ႈ',
+    my: 'Smart ID',
+    en: 'Smart ID',
+    blk: 'Smart ID',
+    shn: 'Smart ID',
   } as Record<Language, string>,
   brandSub: {
     my: 'ဒစ်ဂျစ်တယ် စာရွက်စာတမ်းအိတ်',

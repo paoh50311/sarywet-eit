@@ -148,7 +148,7 @@ export function SettingsView({
 
   const handleExportJson = () => {
     const payload = {
-      app: 'sarywet-eit',
+      app: 'smart-id',
       version: 2,
       exportedAt: new Date().toISOString(),
       nrcs,
@@ -168,7 +168,7 @@ export function SettingsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sarywet-eit-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `smart-id-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onToast(

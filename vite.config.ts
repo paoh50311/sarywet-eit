@@ -20,8 +20,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'စာရွက်အိတ် — Sarywet Eit',
-          short_name: 'စာရွက်အိတ်',
+          name: 'Smart ID',
+          short_name: 'Smart ID',
           description:
             'မှတ်ပုံတင် (NRC)၊ အိမ်ထောင်စုဇယား (ပုံစံ ၆၆/၆) နှင့် ကိုယ်ပိုင်မှတ်စုများကို လုံခြုံစွာ သိမ်းဆည်းနိုင်သော ဒစ်ဂျစ်တယ်အိတ်။',
           start_url: '/',

@@ -1,6 +1,6 @@
 {
-  "appId": "com.saryweteit.vault",
-  "appName": "Sarywet Eit",
+  "appId": "com.smartid.vault",
+  "appName": "Smart ID",
   "webDir": "dist",
   "server": {
     "androidScheme": "https",

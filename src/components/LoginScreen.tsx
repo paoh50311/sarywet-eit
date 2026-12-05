@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  getRedirectResult,
   GoogleAuthProvider,
   signInWithCredential,
   signInWithPopup,
-  signInWithRedirect,
 } from 'firebase/auth';
 import {
   CloudRain,
@@ -76,26 +74,6 @@ export function LoginScreen({
 
   const bg = getBgPresetConfig(bgPreset);
 
-  // Complete any pending mobile redirect sign-in on return
-  useEffect(() => {
-    void getRedirectResult(auth).catch((err: unknown) => {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: string }).code)
-          : '';
-      if (code && code !== 'auth/popup-closed-by-user') {
-        setError(
-          tr(language, {
-            my: 'Google လော့အင် ပြန်လည်ချိတ်ဆက်မှု မအောင်မြင်ပါ။ ထပ်မံနှိပ်ကြည့်ပါ။',
-            en: 'Could not complete Google redirect sign-in. Please tap again.',
-            blk: 'ချိတ်ဆက်ယင်း Google လော့အင် အောင်ႏမျင်ႏတဝ်း။ နျꩻထဲင်းတလဲင်ႏသွော့။',
-            shn: 'ၵပ်းသိုပ်ႇ Google လွၵ်ႉဢိၼ်ႇ ဢမ်ႇဢွင်ႇမၢၼ်ၶႃႈ။ တဵၵ်းထႅင်ႈၵမ်းၼိုင်ႈၶႃႈ။',
-          })
-        );
-      }
-    });
-  }, [language]);
-
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setError(null);
@@ -121,25 +99,12 @@ export function LoginScreen({
           : '';
       const rawMessage = err instanceof Error ? err.message : '';
 
-      // Auto-fallback to redirect when popups are blocked/unsupported on mobile browsers
-      if (
-        (code === 'auth/popup-blocked' ||
-          code === 'auth/operation-not-supported-in-this-environment') &&
-        !isAndroidWebView()
-      ) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch {
-          // Fall through to helpful error text below
-        }
-      }
-
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setIsWebViewBlocked(false);
         setError(
           tr(language, {
-            my: 'လော့အင်ဝင်သည့် ဝင်းဒိုးကို ပိတ်လိုက်ပါသည်။ ထပ်မံနှိပ်၍ ဝင်နိုင်ပါသည်။',
-            en: 'Sign-in popup was closed. Tap the button to try again.',
+            my: 'လော့အင်ဝင်သည့် ဝင်းဒိုးကို ပိတ်လိုက်ပါသည်။ ထပ်မံနှိပ်၍ ဝင်နိုင်ပါသည် (သို့) ဖုန်းထဲတိုက်ရိုက် ဝင်သုံးနိုင်ပါသည်။',
+            en: 'Sign-in popup was closed. Tap again to retry, or enter your private phone vault below.',
             blk: 'ပေ့ꩻထိုꩻလဲဉ်း လော့အင်ဝင်းဒိုးသွူ။ နျꩻယင်းတလဲင်ႏ နွို့လꩻဒျာႏသွူ။',
             shn: 'ဢိုတ်းပႅတ်ႈဝိၼ်းတူဝ်းၶဝ်ႈဢၵွင်ႉယဝ်ႉ။ တဵၵ်းထႅင်ႈၵမ်းၼိုင်ႈသေ ၶဝ်ႈလႆႈၶႃႈ။',
           })
@@ -152,19 +117,23 @@ export function LoginScreen({
         setIsWebViewBlocked(true);
         setError(
           tr(language, {
-            my: 'Android APK WebView ထဲတွင် Google popup ကို Google မှ ကန့်သတ်ထားပါသည်။ အောက်ပါ “ဖုန်းထဲတွင် တိုက်ရိုက်ဝင်သုံးမည်” ခလုတ်ဖြင့် ချက်ချင်း ဝင်သုံးနိုင်ပါသည် (PIN လော့ခ် ခတ်ထားနိုင်သည်)။',
-            en: 'Google restricts web popup login inside Android APK WebViews. Tap “Continue on This Phone” below to enter right away with PIN protection, or open in Chrome for Google Cloud sync.',
+            my: 'Android APK WebView ထဲတွင် Google popup ကို Google မှ ကန့်သတ်ထားပါသည်။ အောက်ပါ “ယခု ဖုန်းထဲတိုက်ရိုက်ဝင်သုံးမည်” ခလုတ်ဖြင့် ချက်ချင်း ဝင်သုံးနိုင်ပါသည် (PIN လော့ခ် ခတ်ထားနိုင်သည်)။',
+            en: 'Google restricts web popup login inside Android APK WebViews. Tap “Enter Phone Vault Now” below to enter right away with PIN protection.',
             blk: 'Android APK WebView ကို Google ပေ့ꩻခါꩻ popup သွူ။ နျꩻ “နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို” လ့ယိုတဲင် သုံꩻလꩻစွဉ်ႏသွူ။',
             shn: 'ၼႂ်း Android APK WebView ၼႆႉ Google ႁႄႉဝႆႉ popup ၶႃႈ။ တဵၵ်း “ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း” တႂ်ႈၼႆႉသေ ၸႂ်ႉလႆႈၵမ်းလဵဝ်ၶႃႈ။',
           })
         );
-      } else if (code === 'auth/popup-blocked') {
+      } else if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        setIsWebViewBlocked(false);
         setError(
           tr(language, {
-            my: 'ဘရောက်ဇာမှ popup ကို ပိတ်ထားပါသည်။ ခွင့်ပြုပြီး ထပ်မံကြိုးစားပေးပါ။',
-            en: 'Popup was blocked by your browser. Please allow popups and try again.',
-            blk: 'ဘရောက်ဇာ ပေ့ꩻခါꩻ popup သွူ။ ဖေႏခွင်ꩻထွူမꩻ ကျိုꩻစာꩻယင်းသွော့။',
-            shn: 'ပရၢဝ်ႇၸႃႇႁႄႉဝႆႉ popup ၶႃႈ။ ပၼ်ၶႂၢင်ႉသေ ၸၢမ်းထႅင်ႈၶႃႈ။',
+            my: 'Chrome မှ pop-up ကို ပိတ်ထားပါသည်။ “Always show” နှိပ်၍ ခွင့်ပြုပြီး ပြန်ဝင်ပါ (သို့) အောက်ပါခလုတ်ဖြင့် ဖုန်းထဲတိုက်ရိုက် ဝင်သုံးနိုင်ပါသည်။',
+            en: 'Pop-up was blocked by your browser. Tap “Always show” to allow pop-ups and retry, or continue directly on this phone below.',
+            blk: 'Chrome ပေ့ꩻခါꩻ pop-up သွူ။ ဖေႏခွင်ꩻ “Always show” ထွူ နွို့ယင်းသွော့ (မွေးတဝ်းတဲ့) နွို့သုံꩻတိုက်ရိုက်ဖုန်းကိုလꩻသွူ။',
+            shn: 'Chrome ႁႄႉဝႆႉ pop-up ၶႃႈ။ ပၼ်ၶႂၢင်ႉ “Always show” သေ ၶဝ်ႈၶိုၼ်း ဢမ်ႇၼၼ် ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်းလႆႈၶႃႈ။',
           })
         );
       } else if (code === 'auth/unauthorized-domain') {
@@ -416,60 +385,59 @@ export function LoginScreen({
                 {error && (
                   <div className="text-xs text-[#DC2626] dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 rounded-xl px-3.5 py-2.5 space-y-2 leading-relaxed">
                     <p>{error}</p>
-                    {isWebViewBlocked && (
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={onEnterDeviceMode}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F5C4D] hover:bg-[#0B463B] text-white text-[11px] font-bold cursor-pointer"
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={onEnterDeviceMode}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F5C4D] hover:bg-[#0B463B] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>
+                          {tr(language, {
+                            my: 'ယခု ဖုန်းထဲတိုက်ရိုက်ဝင်သုံးမည်',
+                            en: 'Enter Phone Vault Now',
+                            blk: 'နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို',
+                            shn: 'ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း',
+                          })}
+                        </span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                      {isWebViewBlocked && !getLiveWebAppUrl().isFallbackUnpublished && (
+                        <a
+                          href={getLiveWebAppUrl().url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2563EB] text-white text-[11px] font-bold"
                         >
-                          <Lock className="w-3 h-3" />
+                          <ExternalLink className="w-3 h-3" />
                           <span>
                             {tr(language, {
-                              my: 'ယခု ဖုန်းထဲတိုက်ရိုက်ဝင်သုံးမည်',
-                              en: 'Enter Phone Vault Now',
-                              blk: 'နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို',
-                              shn: 'ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း',
+                              my: 'Chrome ဖြင့်ဖွင့်မည်',
+                              en: 'Open in Chrome',
+                              blk: 'ဗွောင်တွမ်ႏ Chrome',
+                              shn: 'ပိုတ်ႇၼႂ်း Chrome',
                             })}
                           </span>
-                          <ArrowRight className="w-3 h-3" />
+                        </a>
+                      )}
+                      {isWebViewBlocked && getLiveWebAppUrl().isFallbackUnpublished && (
+                        <button
+                          type="button"
+                          onClick={() => setDownloadOpen(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-white/80 dark:bg-black/20 text-[#991B1B] dark:text-red-200 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>
+                            {tr(language, {
+                              my: 'Web / PWA လမ်းညွှန်',
+                              en: 'Web / PWA Guide',
+                              blk: 'လမ်းညွှန် Web / PWA',
+                              shn: 'ၶေႃႈၼႄႉၼမ်း Web / PWA',
+                            })}
+                          </span>
                         </button>
-                        {!getLiveWebAppUrl().isFallbackUnpublished ? (
-                          <a
-                            href={getLiveWebAppUrl().url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2563EB] text-white text-[11px] font-bold"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            <span>
-                              {tr(language, {
-                                my: 'Chrome ဖြင့်ဖွင့်မည်',
-                                en: 'Open in Chrome',
-                                blk: 'ဗွောင်တွမ်ႏ Chrome',
-                                shn: 'ပိုတ်ႇၼႂ်း Chrome',
-                              })}
-                            </span>
-                          </a>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDownloadOpen(true)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-white/80 dark:bg-black/20 text-[#991B1B] dark:text-red-200 text-[11px] font-semibold cursor-pointer"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>
-                              {tr(language, {
-                                my: 'Web / PWA လမ်းညွှန်',
-                                en: 'Web / PWA Guide',
-                                blk: 'လမ်းညွှန် Web / PWA',
-                                shn: 'ၶေႃႈၼႄႉၼမ်း Web / PWA',
-                              })}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 )}
 

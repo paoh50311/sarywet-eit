@@ -118,7 +118,17 @@ export function DownloadHubModal({
   if (!open) return null;
 
   const liveWeb = getLiveWebAppUrl();
-  const appUrl = liveWeb.url;
+  const currentHttpsOrigin =
+    typeof window !== 'undefined' &&
+    !isCapacitorNative() &&
+    window.location.protocol === 'https:' &&
+    window.location.hostname !== 'localhost'
+      ? window.location.origin
+      : null;
+  const browserOpenUrl = !liveWeb.isFallbackUnpublished
+    ? liveWeb.url
+    : currentHttpsOrigin;
+  const copyTargetUrl = browserOpenUrl || APK_RELEASES_URL;
   const inIframe =
     typeof window !== 'undefined' && window.self !== window.top;
 
@@ -142,19 +152,27 @@ export function DownloadHubModal({
 
   const handleCopyUrl = async () => {
     try {
-      await navigator.clipboard.writeText(appUrl);
+      await navigator.clipboard.writeText(copyTargetUrl);
       setCopiedUrl(true);
       window.setTimeout(() => setCopiedUrl(false), 1800);
       onToast?.(
         tr(language, {
-          my: 'Web App လင့်ခ် ကူးယူပြီးပါပြီ။ Chrome တွင် ဖွင့်နိုင်ပါသည်။',
-          en: 'Web App link copied. Open it in Chrome or Safari.',
-          blk: 'ကူးထွူလဲဉ်း Web App လင့်ခ်သွူ။ ဗွောင် Chrome ကိုသွော့။',
-          shn: 'ၵူးဢဝ်လိင်ႉ Web App ယဝ်ႉၶႃႈ။ ပိုတ်ႇၼႂ်း Chrome လႆႈၶႃႈ။',
+          my: browserOpenUrl
+            ? 'Web App လင့်ခ် ကူးယူပြီးပါပြီ။ Chrome တွင် ဖွင့်နိုင်ပါသည်။'
+            : 'APK Releases လင့်ခ် ကူးယူပြီးပါပြီ။',
+          en: browserOpenUrl
+            ? 'Web App link copied. Open it in Chrome or Safari.'
+            : 'APK Releases link copied.',
+          blk: browserOpenUrl
+            ? 'ကူးထွူလဲဉ်း Web App လင့်ခ်သွူ။ ဗွောင် Chrome ကိုသွော့။'
+            : 'ကူးထွူလဲဉ်း APK Releases လင့်ခ်သွူ။',
+          shn: browserOpenUrl
+            ? 'ၵူးဢဝ်လိင်ႉ Web App ယဝ်ႉၶႃႈ။ ပိုတ်ႇၼႂ်း Chrome လႆႈၶႃႈ။'
+            : 'ၵူးဢဝ်လိင်ႉ APK Releases ယဝ်ႉၶႃႈ။',
         })
       );
     } catch {
-      onToast?.(appUrl);
+      onToast?.(copyTargetUrl);
     }
   };
 
@@ -282,13 +300,13 @@ export function DownloadHubModal({
                 })}
               </p>
 
-              {liveWeb.isFallbackUnpublished && (
+              {liveWeb.isFallbackUnpublished && !browserOpenUrl && (
                 <p className="text-[10.5px] leading-relaxed rounded-lg bg-amber-500/12 border border-amber-500/30 text-amber-900 dark:text-amber-200 px-2.5 py-2">
                   {tr(language, {
-                    my: 'မှတ်ချက် — Web App ကို Publish / Share မလုပ်ရသေးပါက Web link သည် Page not found ပြတတ်ပါသည်။ ဦးစွာ Publish လုပ်ပြီးမှ Chrome ဖြင့် ဖွင့်ပါ။',
-                    en: 'Note: The web link shows “Page not found” until you publish or share the app first. Publish once, then open in Chrome.',
-                    blk: 'မတ်တောင်ꩻ — မဉ်ႏတ Publish / Share ဒွိုန်းနဝ်ꩻ Web link အီႏပျꩻ Page not found သွူ။ Publish ထွူမꩻ ဗွောင်တွမ်ႏ Chrome သွော့။',
-                    shn: 'မၢႆတွင်း — ပေႃးပႆႇ Publish / Share ၼႆ Web link တေၼႄ Page not found ၶႃႈ။ Publish ဢွၼ်တၢင်းသေ ၸင်ႇပိုတ်ႇၼႂ်း Chrome ၶႃႈ။',
+                    my: 'မှတ်ချက် — Public Web link မထုတ်ရသေးပါ။ Publish လုပ်ပြီး ရလာသော https:// လင့်ခ်ကို Settings → Server URL တွင် သိမ်းထားပါက Chrome ဖြင့် တိုက်ရိုက်ဖွင့်နိုင်ပါမည်။',
+                    en: 'Note: No public web URL is saved yet. After publishing your web app, save its https:// URL in Settings to enable 1-tap Chrome opening.',
+                    blk: 'မတ်တောင်ꩻ — တထုတ်ဒွိုန်း Public Web link သွူ။ Publish ထွူ သိမ်ꩻ https:// လင့်ခ် Settings ကိုမꩻ ဗွောင် Chrome လꩻသွူ။',
+                    shn: 'မၢႆတွင်း — ပႆႇမီး Public Web link ၶႃႈ။ Publish ယဝ်ႉ သိမ်းလိင်ႉ https:// ၼႂ်း Settings ၸင်ႇပိုတ်ႇ Chrome လႆႈၶႃႈ။',
                   })}
                 </p>
               )}
@@ -324,9 +342,9 @@ export function DownloadHubModal({
                 </button>
               ) : (
                 <div className="space-y-2">
-                  {(inIframe || isCapacitorNative()) && (
+                  {(inIframe || isCapacitorNative()) && browserOpenUrl && (
                     <a
-                      href={appUrl}
+                      href={browserOpenUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-3d w-full min-h-[38px] px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 text-3d-white"

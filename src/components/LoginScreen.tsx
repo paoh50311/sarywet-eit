@@ -23,7 +23,7 @@ import { BG_PRESETS, getBgPresetConfig } from '../lib/themePresets';
 import { AboutContactModal } from './AboutContactSection';
 import { DownloadHubModal, getLiveWebAppUrl, shareSmartIdApp } from './PWAInstallButton';
 import { isAndroidWebView, isCapacitorNative } from '../hooks/usePWAInstall';
-import { ArrowRight, Download, ExternalLink, Lock, Share2 } from 'lucide-react';
+import { ArrowRight, Check, Copy, Download, ExternalLink, Lock, Share2 } from 'lucide-react';
 
 interface CapacitorFirebaseAuthPlugin {
   signInWithGoogle?: () => Promise<{
@@ -62,6 +62,8 @@ export function LoginScreen({
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isWebViewBlocked, setIsWebViewBlocked] = useState(false);
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const [copiedHost, setCopiedHost] = useState(false);
   const [showColors, setShowColors] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -77,17 +79,20 @@ export function LoginScreen({
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setError(null);
+    setUnauthorizedHost(null);
+    setIsWebViewBlocked(false);
+    const nativeAuth = getNativeGoogleAuthPlugin();
     try {
       // 1. Prefer native Android Google Sign-In plugin when bundled in Capacitor APK
-      const nativeAuth = getNativeGoogleAuthPlugin();
       if (nativeAuth?.signInWithGoogle) {
         const result = await nativeAuth.signInWithGoogle();
         const idToken = result?.credential?.idToken;
-        if (idToken) {
-          const credential = GoogleAuthProvider.credential(idToken);
-          await signInWithCredential(auth, credential);
-          return;
+        if (!idToken) {
+          throw new Error('NATIVE_NO_ID_TOKEN');
         }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+        return;
       }
 
       // 2. Standard web popup flow (fast in Chrome, Safari, desktop & PWA)
@@ -97,10 +102,14 @@ export function LoginScreen({
         typeof err === 'object' && err !== null && 'code' in err
           ? String((err as { code?: string }).code)
           : '';
-      const rawMessage = err instanceof Error ? err.message : '';
+      const rawMessage = err instanceof Error ? err.message : String(err || '');
+      const lowerMsg = rawMessage.toLowerCase();
 
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setIsWebViewBlocked(false);
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        lowerMsg.includes('cancel')
+      ) {
         setError(
           tr(language, {
             my: 'လော့အင်ဝင်သည့် ဝင်းဒိုးကို ပိတ်လိုက်ပါသည်။ ထပ်မံနှိပ်၍ ဝင်နိုင်ပါသည် (သို့) ဖုန်းထဲတိုက်ရိုက် ဝင်သုံးနိုင်ပါသည်။',
@@ -109,25 +118,45 @@ export function LoginScreen({
             shn: 'ဢိုတ်းပႅတ်ႈဝိၼ်းတူဝ်းၶဝ်ႈဢၵွင်ႉယဝ်ႉ။ တဵၵ်းထႅင်ႈၵမ်းၼိုင်ႈသေ ၶဝ်ႈလႆႈၶႃႈ။',
           })
         );
+      } else if (nativeAuth) {
+        const isSha1 =
+          lowerMsg.includes('10:') ||
+          lowerMsg.includes('developer_error') ||
+          lowerMsg.includes('12500') ||
+          rawMessage === 'NATIVE_NO_ID_TOKEN';
+        setError(
+          isSha1
+            ? tr(language, {
+                my: 'APK ရဲ့ SHA-1 fingerprint ကို Firebase Console → Project Settings → Android app (com.smartid.vault) ထဲ မထည့်ရသေးပါ (သို့မဟုတ်) google-services.json အသစ်ပြန်ထည့်ရန် လိုအပ်ပါသည်။',
+                en: 'Android SHA-1 fingerprint mismatch. Add this APK signing SHA-1 in Firebase Console → Android app (com.smartid.vault) and update GOOGLE_SERVICES_JSON.',
+                blk: 'တသော့ꩻဗာႏဒွိုန်း APK SHA-1 fingerprint တွမ်ႏ google-services.json Firebase Console ကိုသွူ။',
+                shn: 'ပႆႇလႆႈသႂ်ႇ APK SHA-1 fingerprint ၼႂ်း Firebase Console ၶႃႈ။',
+              })
+            : tr(language, {
+                my: `Android Google Sign-In မအောင်မြင်ပါ (${rawMessage || 'error'})။ ထပ်မံကြိုးစားပါ သို့မဟုတ် ဖုန်းထဲတိုက်ရိုက် ဝင်သုံးနိုင်ပါသည်။`,
+                en: `Android Google Sign-In failed (${rawMessage || 'error'}). Try again or enter your phone vault below.`,
+                blk: `Android Google Sign-In အောင်ႏမျင်ႏတဝ်း (${rawMessage || 'error'})။`,
+                shn: `Android Google Sign-In ဢမ်ႇဢွင်ႇမၢၼ် (${rawMessage || 'error'})။`,
+              })
+        );
       } else if (
         isCapacitorNative() ||
         isAndroidWebView() ||
-        rawMessage.toLowerCase().includes('disallowed_useragent')
+        lowerMsg.includes('disallowed_useragent')
       ) {
         setIsWebViewBlocked(true);
         setError(
           tr(language, {
-            my: 'Android APK WebView ထဲတွင် Google popup ကို Google မှ ကန့်သတ်ထားပါသည်။ အောက်ပါ “ယခု ဖုန်းထဲတိုက်ရိုက်ဝင်သုံးမည်” ခလုတ်ဖြင့် ချက်ချင်း ဝင်သုံးနိုင်ပါသည် (PIN လော့ခ် ခတ်ထားနိုင်သည်)။',
-            en: 'Google restricts web popup login inside Android APK WebViews. Tap “Enter Phone Vault Now” below to enter right away with PIN protection.',
-            blk: 'Android APK WebView ကို Google ပေ့ꩻခါꩻ popup သွူ။ နျꩻ “နွို့သုံꩻတိုက်ရိုက်ဖုန်းကို” လ့ယိုတဲင် သုံꩻလꩻစွဉ်ႏသွူ။',
-            shn: 'ၼႂ်း Android APK WebView ၼႆႉ Google ႁႄႉဝႆႉ popup ၶႃႈ။ တဵၵ်း “ၶဝ်ႈၸႂ်ႉၵမ်းသိုဝ်ႈၼႂ်းၾူၼ်း” တႂ်ႈၼႆႉသေ ၸႂ်ႉလႆႈၵမ်းလဵဝ်ၶႃႈ။',
+            my: 'ဤ APK တွင် Google Sign-In (google-services.json) မချိတ်ဆက်ရသေးပါ။ APK ထဲ Google ဖြင့်ဝင်ရန် GitHub Secrets ထဲ GOOGLE_SERVICES_JSON ထည့်၍ APK ပြန်ထုတ်ပါ — သို့မဟုတ် Chrome မှ Published link ဖြင့် ဝင်သုံးပါ။',
+            en: 'Native Google Sign-In is not bundled in this APK yet. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild, or sign in with Google via Chrome PWA.',
+            blk: 'APK ယို တချိတ်ဆက်ဒွိုန်း google-services.json သွူ။ သော့ꩻ GOOGLE_SERVICES_JSON GitHub Secrets ကိုထွူ ထုတ်ယင်း APK သွော့။',
+            shn: 'ၼႂ်း APK ၼႆႉ ပႆႇလႆႈသႂ်ႇ google-services.json ၶႃႈ။ သႂ်ႇ GOOGLE_SERVICES_JSON ၼႂ်း GitHub Secrets သေ ႁဵတ်းဢွၵ်ႇ APK ၶိုၼ်းၶႃႈ။',
           })
         );
       } else if (
         code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment'
       ) {
-        setIsWebViewBlocked(false);
         setError(
           tr(language, {
             my: 'Chrome မှ pop-up ကို ပိတ်ထားပါသည်။ “Always show” နှိပ်၍ ခွင့်ပြုပြီး ပြန်ဝင်ပါ (သို့) အောက်ပါခလုတ်ဖြင့် ဖုန်းထဲတိုက်ရိုက် ဝင်သုံးနိုင်ပါသည်။',
@@ -137,12 +166,14 @@ export function LoginScreen({
           })
         );
       } else if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        if (host) setUnauthorizedHost(host);
         setError(
           tr(language, {
-            my: 'ဤ Domain ကို Firebase Authorized domains ထဲ မထည့်ရသေးပါ။ Firebase Console → Authentication → Settings တွင် ထည့်ပေးပါ။',
-            en: 'This domain is not authorized yet in Firebase Console → Authentication → Settings.',
-            blk: 'Domain ယို တသော့ꩻဗာႏဒွိုန်း Firebase Authorized domains ကိုသွူ။',
-            shn: 'ပႆႇလႆႈသႂ်ႇ Domain ၼႆႉ ၼႂ်း Firebase Authorized domains ၶႃႈ။',
+            my: `ဤ Domain (${host || 'run.app'}) ကို Firebase Console → Authentication → Settings → Authorized domains ထဲ တစ်ချက်ထည့်ပေးပါ။ ထည့်ပြီးသည်နှင့် Google အကောင့် ချက်ချင်း ဝင်နိုင်ပါမည်။`,
+            en: `Add this domain (${host || 'run.app'}) in Firebase Console → Authentication → Settings → Authorized domains, then tap Google Sign-In again.`,
+            blk: `သော့ꩻ Domain (${host || 'run.app'}) ယို Firebase Console → Authentication → Settings → Authorized domains ကိုသွော့။`,
+            shn: `သႂ်ႇ Domain (${host || 'run.app'}) ၼႆႉ ၼႂ်း Firebase Console → Authentication → Settings → Authorized domains ၶႃႈ။`,
           })
         );
       } else if (code === 'auth/network-request-failed') {
@@ -386,6 +417,40 @@ export function LoginScreen({
                   <div className="text-xs text-[#DC2626] dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 rounded-xl px-3.5 py-2.5 space-y-2 leading-relaxed">
                     <p>{error}</p>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {unauthorizedHost && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(unauthorizedHost);
+                              setCopiedHost(true);
+                              window.setTimeout(() => setCopiedHost(false), 1800);
+                              showToast(
+                                tr(language, {
+                                  my: 'Domain ကူးယူပြီးပါပြီ။',
+                                  en: 'Domain copied.',
+                                  blk: 'ကူးထွူလဲဉ်း Domain သွူ။',
+                                  shn: 'ၵူးဢဝ် Domain ယဝ်ႉၶႃႈ။',
+                                })
+                              );
+                            } catch {
+                              showToast(unauthorizedHost);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2563EB] text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          {copiedHost ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>
+                            {copiedHost
+                              ? tr(language, { my: 'ကူးပြီး', en: 'Copied', blk: 'ကူးထွူ', shn: 'ၵူးယဝ်ႉ' })
+                              : tr(language, { my: 'Domain ကူးရန်', en: 'Copy Domain', blk: 'ကူး Domain', shn: 'ၵူး Domain' })}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={onEnterDeviceMode}

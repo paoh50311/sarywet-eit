@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: 'Deployed AI backend URL (defaults to shared Cloud Run URL if left empty)'
+        description: 'Optional deployed HTTPS app URL (for AI document scan from APK)'
         required: false
-        default: 'https://ais-pre-vvujh74zsmn5ichjiasegi-592987254268.asia-northeast1.run.app'
+        default: ''
   push:
     branches:
       - main
@@ -52,13 +52,12 @@ jobs:
       - name: Install project dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Build Vite web bundle (with pre-configured AI backend URL)
+      - name: Build Vite web bundle
         env:
           INPUT_API_URL: ${{ github.event.inputs.api_base_url }}
           SECRET_API_URL: ${{ secrets.VITE_API_BASE_URL }}
-          DEFAULT_API_URL: https://ais-pre-vvujh74zsmn5ichjiasegi-592987254268.asia-northeast1.run.app
         run: |
-          export VITE_API_BASE_URL="${INPUT_API_URL:-${SECRET_API_URL:-$DEFAULT_API_URL}}"
+          export VITE_API_BASE_URL="${INPUT_API_URL:-${SECRET_API_URL:-}}"
           npm run build
 
       - name: Install Capacitor Android tooling
@@ -77,25 +76,38 @@ jobs:
             npx cap add android
           fi
 
-      - name: Decode google-services.json (if provided via GitHub Secret)
+      - name: Configure google-services.json (raw JSON or base64 secret)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then
             echo "No GOOGLE_SERVICES_JSON secret set — skipping native Firebase config."
+            echo "NATIVE_GOOGLE_AUTH=false" >> "$GITHUB_ENV"
             exit 0
           fi
-          echo "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
           node -e '
             const fs = require("fs");
+            const raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
+            let jsonText = raw;
+            if (!raw.startsWith("{")) {
+              jsonText = Buffer.from(raw, "base64").toString("utf8").trim();
+            }
+            const parsed = JSON.parse(jsonText);
+            if (!parsed.project_info || !Array.isArray(parsed.client)) {
+              throw new Error("Invalid google-services.json structure.");
+            }
+            fs.writeFileSync("android/app/google-services.json", JSON.stringify(parsed, null, 2));
+
             const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
             cfg.plugins = cfg.plugins || {};
             cfg.plugins.FirebaseAuthentication = {
-              skipNativeAuth: false,
+              skipNativeAuth: true,
               providers: ["google.com"]
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
+          echo "NATIVE_GOOGLE_AUTH=true" >> "$GITHUB_ENV"
+          echo "Native Android Google Sign-In configured successfully."
 
       - name: Sync web bundle & plugins into Android project
         run: npx cap sync android
@@ -187,9 +199,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: v1.0.${{ github.run_number }}
         run: |
-          NOTES="Smart ID Android APK (Build #${GITHUB_RUN_NUMBER}). Tap **smart-id-debug.apk** below to download and install directly on Android (no zip extraction needed)."
+          TARGET_APK="apk-output/smart-id-debug.apk"
           if [ -f "apk-output/smart-id-release.apk" ]; then
-            NOTES="Smart ID Android APK (Build #${GITHUB_RUN_NUMBER}) — signed **smart-id-release.apk** and **smart-id-debug.apk** attached below."
+            TARGET_APK="apk-output/smart-id-release.apk"
+          fi
+          SHA1=$(keytool -printcert -jarfile "$TARGET_APK" 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1:[[:space:]]*//' || true)
+          if [ "${NATIVE_GOOGLE_AUTH:-false}" = "true" ]; then
+            AUTH_LINE="Native Google Sign-In: **Enabled** (\`GOOGLE_SERVICES_JSON\` included)"
+          else
+            AUTH_LINE="Native Google Sign-In: **Not configured yet** — add \`GOOGLE_SERVICES_JSON\` secret (raw JSON or base64) in repo Settings → Secrets → Actions."
+          fi
+          NOTES="$(printf 'Smart ID Android APK (Build #%s). Tap the `.apk` file below to download & install directly (no zip extraction).\n\n%s' "${GITHUB_RUN_NUMBER}" "${AUTH_LINE}")"
+          if [ -n "$SHA1" ]; then
+            NOTES="$(printf '%s\nAPK Signing SHA-1: `%s`' "$NOTES" "$SHA1")"
           fi
           gh release create "$TAG_NAME" apk-output/*.apk \
             --title "Smart ID ${TAG_NAME}" \

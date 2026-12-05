@@ -37,13 +37,14 @@ export function getLiveWebAppUrl(): { url: string; isFallbackUnpublished: boolea
   }
 
   const configured = getConfiguredApiBase();
-  if (configured) {
+  if (configured && configured !== SHARED_APP_URL) {
     try {
       const parsed = new URL(configured);
       if (
         parsed.protocol === 'https:' &&
         parsed.hostname !== 'localhost' &&
-        !parsed.hostname.startsWith('ais-dev-')
+        !parsed.hostname.startsWith('ais-dev-') &&
+        parsed.origin !== SHARED_APP_URL
       ) {
         return { url: configured, isFallbackUnpublished: false };
       }

@@ -591,8 +591,11 @@ async function startServer() {
     next(err);
   });
 
-  const isProduction = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    (process.env.NODE_ENV !== 'development' && hasBuiltDist);
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
@@ -601,7 +604,7 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else if (fs.existsSync(distDir)) {
+  } else if (hasBuiltDist) {
     app.use(express.static(distDir));
     app.get('*', (req: Request, res: Response) => {
       if (req.path.startsWith('/api/')) {
@@ -609,6 +612,10 @@ async function startServer() {
         return;
       }
       res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else {
+    app.get('*', (_req: Request, res: Response) => {
+      res.status(503).send('App is building. Please refresh shortly.');
     });
   }
 
